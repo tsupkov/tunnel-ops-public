@@ -1,0 +1,31 @@
+defaults:
+  ip: "203.0.113.40"
+  xray:
+    inbounds:
+      socks_in:
+        listen_url: "127.0.0.1"
+        listen_port: 1090
+        protocol: "socks"
+  mtproxy:
+    inbound:
+      mode: "fake"
+      secret: "00000000000000000000000000000000"
+      port: 443
+      domain: "fake_mtproxy"
+    outbound:
+      mode: "chain"
+      chain_ip: "127.0.0.1"
+      chain_port: 1090
+sites:
+  fake_mtproxy: "www.example.org"
+servers:
+  node:
+    xray:
+      inbounds:
+        socks_in:
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+      - inbound: "socks_in"
+        outbound: "direct_out"

@@ -1,0 +1,105 @@
+users:
+  user_all:
+    wg_ip: "10.77.0.2"
+    wg_private_key: "USER_ALL_PRIVATE_KEY_AAAAAAAAAAAAAAAAAAAAA"
+    wg_public_key: "USER_ALL_PUBLIC_KEY_BBBBBBBBBBBBBBBBBBBBBB"
+  user_eu:
+    wg_ip: "10.77.0.3"
+    wg_private_key: "USER_EU_PRIVATE_KEY_CCCCCCCCCCCCCCCCCCCCCCC"
+    wg_public_key: "USER_EU_PUBLIC_KEY_DDDDDDDDDDDDDDDDDDDDDDDD"
+  relay_user:
+    vless_email: "relay_user@example.com"
+    vless_uuid: "33333333-3333-3333-3333-333333333333"
+sites:
+  fake_up1: "www.wikipedia.org"
+  fake_up2: "www.kernel.org"
+pools:
+  pool_all:
+  - "up1"
+  - "up2"
+  pool_eu:
+  - "up2"
+servers:
+  node:
+    ip: "203.0.113.30"
+    xray:
+      inbounds:
+        wg_in:
+          listen_url: "0.0.0.0"
+          listen_port: 51820
+          protocol: "wg"
+          wg_param:
+            private_key_server: "SERVER_PRIVATE_KEY_AAAAAAAAAAAAAAAAAAAAAAAAA"
+            public_key_server: "SERVER_PUBLIC_KEY_BBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            mtu: 1420
+            users:
+            - "user_all"
+            - "user_eu"
+      outbounds:
+        pool_all:
+          mode: "pool"
+          user_vnext: "relay_user"
+          pool_vnext: "pool_all"
+        pool_eu:
+          mode: "pool"
+          user_vnext: "relay_user"
+          pool_vnext: "pool_eu"
+      rules:
+      - inbound: "wg_in"
+        match:
+          users:
+          - "user_all"
+        outbound: "pool_all"
+      - inbound: "wg_in"
+        match:
+          users:
+          - "user_eu"
+        outbound: "pool_eu"
+  up1:
+    ip: "203.0.113.31"
+    xray:
+      inbounds:
+        vless_in:
+          listen_url: "0.0.0.0"
+          listen_port: 443
+          protocol: "vless"
+          vless_param:
+            mode: "raw-reality"
+            users:
+            - "relay_user"
+            reality:
+              private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              public_key: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+              short_id: "aabb0011"
+              other_dest_name: "fake_up1"
+              other_dest_port: 443
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+      - inbound: "vless_in"
+        outbound: "direct_out"
+  up2:
+    ip: "203.0.113.32"
+    xray:
+      inbounds:
+        vless_in:
+          listen_url: "0.0.0.0"
+          listen_port: 443
+          protocol: "vless"
+          vless_param:
+            mode: "raw-reality"
+            users:
+            - "relay_user"
+            reality:
+              private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              public_key: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+              short_id: "ccdd0022"
+              other_dest_name: "fake_up2"
+              other_dest_port: 443
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+      - inbound: "vless_in"
+        outbound: "direct_out"

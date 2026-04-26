@@ -1,0 +1,45 @@
+{
+  "log": {
+    "loglevel": "info"
+  },
+  "inbounds": [
+    {
+      "tag": "socks_in",
+      "listen": "127.0.0.1",
+      "port": 1090,
+      "protocol": "socks",
+      "settings": {
+        "auth": "noauth",
+        "udp": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct_out",
+      "protocol": "freedom"
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "socks_in"
+        ],
+        "outboundTag": "direct_out"
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "outboundTag": "block"
+      }
+    ],
+    "balancers": []
+  }
+}

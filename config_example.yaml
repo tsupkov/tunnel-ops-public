@@ -1,0 +1,331 @@
+# =============================================================================
+# tunnel-ops / config_example.yaml
+#
+# Скопируйте этот файл в /etc/tunnel-ops/config.yaml и заполните.
+# Документация:  docs/config.md
+# Примеры:       examples/
+#
+# Конвенция: все строковые ЗНАЧЕНИЯ берутся в кавычки (см. README, раздел
+# про кавычки). Ключи и числовые значения (порты, MTU) — без кавычек.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# defaults — базовый шаблон, унаследованный всеми серверами.
+# В разделе servers.* достаточно переопределить только отличия от defaults.
+#
+# Правила merge для multi-формы:
+#   - скаляры: серверное значение, если не null; иначе из defaults
+#   - вложенные dataclass-ы: рекурсивный merge field-by-field
+#   - списки: серверный список, если непустой; иначе из defaults
+#   - dict[str, dataclass] (xray.inbounds, xray.outbounds): opt-in по
+#       присутствию ключа — в итоговый конфиг попадают ТОЛЬКО теги, явно
+#       упомянутые в servers.<name>; defaults-only теги НЕ наследуются
+#       автоматически. Чтобы взять заготовку из defaults целиком, достаточно
+#       написать `<tag>:` (значение null — все поля из defaults).
+#   - xray.rules в defaults ЗАПРЕЩЕНЫ — правила специфичны для сервера
+# -----------------------------------------------------------------------------
+defaults:
+  ip: null  # публичный IP по умолчанию; задаётся в каждом servers.* отдельно
+
+  caddy:
+    site_root: "/var/www/example_sh_media"  # корень фолбэк-сайта, отдаваемого Caddy
+
+  xray:
+    inbounds:
+      # Общая база для VLESS-инбаунда: ключи Reality, порт, listen-адрес.
+      # Каждый сервер переопределит users + reality.<dest>_name.
+      # Тег "vless_in" — пользовательский, можно переименовать (грамматика:
+      # ^[A-Za-z][A-Za-z0-9_-]{0,63}$; зарезервированы 'block', 'direct',
+      # префикс '__upstream__').
+      vless_in:
+        listen_url: "0.0.0.0"
+        listen_port: 443
+        protocol: "vless"   # "vless" | "socks" | "wg"
+        vless_param:
+          # Режим определяет транспортный протокол и схему маскировки трафика:
+          #   raw-reality         — TCP,        маскировка под внешний сайт (other_dest_*)
+          #   raw-reality-caddy   — TCP,        маскировка через локальный Caddy (caddy_dest_*)
+          #   xhttp-reality       — HTTP/XHTTP, маскировка под внешний сайт
+          #   xhttp-reality-caddy — HTTP/XHTTP, маскировка через локальный Caddy
+          mode: null  # ОБЯЗАТЕЛЬНО переопределить в servers.<name>.xray.inbounds.vless_in.vless_param.mode
+          reality:
+            # Сгенерируйте пару ключей командой: xray x25519
+            private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"  # ЗАМЕНИТЕ
+            public_key:  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"  # ЗАМЕНИТЕ
+            # Сгенерируйте short_id командой: openssl rand -hex 8
+            short_id: "0000000000000000"  # ЗАМЕНИТЕ (hex-строка длиной 8–16 символов)
+
+            # Только для режимов без Caddy (raw-reality, xhttp-reality):
+            other_dest_port: 443
+
+            # Только для режимов с Caddy (*-caddy):
+            caddy_dest_addr: "127.0.0.1"  # реальный адрес локального Caddy (обычно 127.0.0.1)
+            caddy_dest_port: 8443         # реальный порт Caddy
+
+  mtproxy:
+    inbound:
+      # Режим MTProxy:
+      #   classic — стандартный
+      #   secure  — с маскировкой домена (нужен domain)
+      #   fake    — с подменой трафика   (нужен domain)
+      mode: null  # ОБЯЗАТЕЛЬНО если используете MTProxy
+      # Сгенерируйте секрет командой: openssl rand -hex 16
+      secret: "00000000000000000000000000000000"  # ЗАМЕНИТЕ
+      port: 443
+      domain: "fake_ru_mtproxy"  # ссылка на sites.<alias>; нужен при mode: secure | fake
+    outbound:
+      # direct — прямое подключение к Telegram
+      # chain  — через промежуточный прокси (нужны chain_ip + chain_port)
+      mode: "direct"
+      chain_ip: "127.0.0.1"  # IP промежуточного прокси;   только при mode: chain
+      chain_port: 1090       # порт промежуточного прокси; только при mode: chain
+
+# -----------------------------------------------------------------------------
+# users — справочник пользователей.
+# Имена отсюда используются как ссылки в:
+#   xray.inbounds.<tag>.vless_param.users[]   (при protocol: "vless")
+#   xray.inbounds.<tag>.wg_param.users[]      (при protocol: "wg")
+#   xray.outbounds.<tag>.user_vnext           (при mode: pool | node)
+#   xray.rules[].match.users[]                (фильтрация трафика по пользователю)
+#
+# Все поля опциональны при разборе; ошибка возникает только при генерации
+# конфига протокола, которому не хватает нужного поля.
+#
+# Поля по протоколам:
+#   vless_email     — идентификатор пользователя в Xray (VLESS)
+#   vless_uuid      — UUID для аутентификации в VLESS; сгенерируйте командой: xray uuid
+#   wg_ip           — IP-адрес клиента в сети WireGuard
+#   wg_private_key  — приватный ключ клиента WireGuard; сгенерируйте: xray wg
+#   wg_public_key   — публичный ключ клиента WireGuard (парный к wg_private_key)
+# -----------------------------------------------------------------------------
+users:
+  user_all:
+    vless_email: "user_all@example.com"
+    vless_uuid: "11111111-1111-1111-1111-111111111111"  # ЗАМЕНИТЕ
+    wg_ip: "10.77.0.2"  # IP в сети WireGuard; нужен при protocol: "wg"
+    wg_private_key: "USER_ALL_PRIVATE_KEY_AAAAAAAAAAAAAAAAAAAAA"  # ЗАМЕНИТЕ
+    wg_public_key:  "USER_ALL_PUBLIC_KEY_BBBBBBBBBBBBBBBBBBBBBB"  # ЗАМЕНИТЕ
+
+  user_eu:
+    vless_email: "user_eu@example.com"
+    vless_uuid: "22222222-2222-2222-2222-222222222222"  # ЗАМЕНИТЕ
+    wg_ip: "10.77.0.3"
+    wg_private_key: "USER_EU_PRIVATE_KEY_CCCCCCCCCCCCCCCCCCCCCCC"  # ЗАМЕНИТЕ
+    wg_public_key:  "USER_EU_PUBLIC_KEY_DDDDDDDDDDDDDDDDDDDDDDDD"  # ЗАМЕНИТЕ
+
+  user_test:
+    vless_email: "user_test@example.com"
+    vless_uuid: "33333333-3333-3333-3333-333333333333"  # ЗАМЕНИТЕ
+
+  user_inner:
+    vless_email: "user_inner@example.com"
+    vless_uuid: "44444444-4444-4444-4444-444444444444"  # ЗАМЕНИТЕ
+
+# -----------------------------------------------------------------------------
+# sites — алиасы доменов (alias → hostname).
+# Значения подставляются при генерации runtime-конфигов.
+# Используются в полях: reality.other_dest_name, reality.caddy_dest_name,
+#                       mtproxy.inbound.domain
+# -----------------------------------------------------------------------------
+sites:
+  # «Боевые» домены — SNI для TLS-соединения через Caddy (*-caddy режимы)
+  my_kz: "cdn.example-kz.com"   # ЗАМЕНИТЕ на реальный CDN-домен
+  my_ch: "cdn.example-ch.com"
+  my_us: "cdn.example-us.com"
+  my_de: "cdn.example-de.com"
+  my_ru_xray: "cdn.example-ru.com"
+
+  # Маскировочные домены — внешние сайты для Reality без Caddy
+  fake_kz: "www.example-fake-kz.com"   # ЗАМЕНИТЕ на реальный публичный HTTPS-сайт
+  fake_ch: "www.example-fake-ch.com"
+  fake_us: "www.example-fake-us.com"
+  fake_de: "www.example-fake-de.com"
+  fake_ru_mtproxy: "www.example-fake-ru.com"  # маскировочный домен для MTProxy
+
+# -----------------------------------------------------------------------------
+# pools — именованные группы серверов для балансировки и маршрутизации.
+# Элементы списка — ссылки на servers.<name>.
+# Используются в полях: xray.outbounds.<tag>.pool_vnext (при mode: pool)
+# -----------------------------------------------------------------------------
+pools:
+  pool_all_edge:
+    - "edge_kz"
+    - "edge_ch"
+    - "edge_us"
+
+  pool_eu_edge:
+    - "edge_ch"
+    - "edge_us"
+
+  pool_test:
+    - "edge_ch"
+
+# -----------------------------------------------------------------------------
+# servers — профили серверов.
+# Каждый сервер наследует defaults и переопределяет только отличия.
+# Минимум — задать ip и поля, специфичные для данного узла.
+# -----------------------------------------------------------------------------
+servers:
+  edge_kz:
+    ip: "203.0.113.81"
+    xray:
+      inbounds:
+        # Тот же тег, что в defaults.xray.inbounds — per-key merge "достроит"
+        # отсутствующие поля (mode, users, reality.other_dest_name).
+        vless_in:
+          vless_param:
+            mode: "xhttp-reality"
+            users:
+              - "user_inner"
+            reality:
+              other_dest_name: "fake_kz"
+      outbounds:
+        # Edge-узел просто выпускает трафик в интернет напрямую (mode=direct).
+        # Один inbound + один outbound + одно правило, направляющее всё в direct.
+        direct_out:
+          mode: "direct"
+      rules:
+        - inbound: "vless_in"
+          outbound: "direct_out"
+
+  edge_ch:
+    ip: "203.0.113.82"
+    xray:
+      inbounds:
+        vless_in:
+          vless_param:
+            mode: "xhttp-reality-caddy"
+            users:
+              - "user_all"
+              - "user_inner"
+            reality:
+              caddy_dest_name: "my_ch"
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+        - inbound: "vless_in"
+          outbound: "direct_out"
+
+  edge_us:
+    ip: "203.0.113.83"
+    xray:
+      inbounds:
+        vless_in:
+          vless_param:
+            mode: "raw-reality"
+            users:
+              - "user_all"
+              - "user_inner"
+              - "user_test"
+            reality:
+              caddy_dest_name: "my_us"
+              other_dest_name: "fake_us"
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+        - inbound: "vless_in"
+          outbound: "direct_out"
+
+  edge_de:
+    ip: "203.0.113.84"
+    xray:
+      inbounds:
+        vless_in:
+          vless_param:
+            mode: "raw-reality-caddy"
+            users:
+              - "user_all"
+              - "user_inner"
+            reality:
+              caddy_dest_name: "my_de"
+              other_dest_name: "fake_de"
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+        - inbound: "vless_in"
+          outbound: "direct_out"
+
+  # -------------------------------------------------------------------------
+  # Пример VLESS-роутера: принимает клиентов и маршрутизирует их по пулам
+  # edge-узлов через outbound mode=pool. Каждое правило `match.users` ловит
+  # одного пользователя и отправляет в свой outbound.
+  # -------------------------------------------------------------------------
+  router_spb_xray:
+    ip: "203.0.113.85"
+    xray:
+      inbounds:
+        vless_in:
+          vless_param:
+            mode: "xhttp-reality-caddy"
+            users:
+              - "user_all"
+              - "user_eu"
+            reality:
+              caddy_dest_name: "my_ru_xray"
+      outbounds:
+        # Каждый pool-outbound порождает балансировщик с selector =
+        # [__upstream__<srv>__user_inner for srv in pool_vnext]; upstream-теги
+        # автогенерятся и дедуплицируются по (server, user_vnext).
+        pool_all_edge:
+          mode: "pool"
+          user_vnext: "user_inner"  # UUID, которым подписываются запросы к upstream
+          pool_vnext: "pool_all_edge"
+        pool_eu_edge:
+          mode: "pool"
+          user_vnext: "user_inner"
+          pool_vnext: "pool_eu_edge"
+      rules:
+        - inbound: "vless_in"
+          match:
+            users: ["user_all"]
+          outbound: "pool_all_edge"  # user_all → любой edge-узел
+        - inbound: "vless_in"
+          match:
+            users: ["user_eu"]
+          outbound: "pool_eu_edge"   # user_eu → только EU edge-узлы
+
+  # -------------------------------------------------------------------------
+  # Пример WireGuard-роутера: принимает клиентов по WireGuard и маршрутизирует
+  # их по пулам edge-узлов (VLESS). На уровне xray.rules WireGuard-инбаунд
+  # транслирует match.users в sourceIP по полю users.<name>.wg_ip.
+  # Генерация ключей сервера: ./tunnel-ops.sh gen (раздел WireGuard).
+  # Для каждого WG-пользователя пара ключей генерируется отдельно: xray wg
+  # -------------------------------------------------------------------------
+  router_spb_wg:
+    ip: "203.0.113.86"
+    xray:
+      inbounds:
+        wg_in:
+          listen_url: "0.0.0.0"
+          listen_port: 51820
+          protocol: "wg"
+          wg_param:
+            private_key_server: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"  # ЗАМЕНИТЕ
+            public_key_server:  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"  # ЗАМЕНИТЕ
+            mtu: 1420
+            users:
+              # У каждого пользователя должны быть поля wg_ip, wg_private_key, wg_public_key.
+              # peers в xray-конфиге генерируются по одному на пользователя.
+              - "user_all"
+              - "user_eu"
+      outbounds:
+        pool_all_edge:
+          mode: "pool"
+          user_vnext: "user_inner"
+          pool_vnext: "pool_all_edge"
+        pool_eu_edge:
+          mode: "pool"
+          user_vnext: "user_inner"
+          pool_vnext: "pool_eu_edge"
+      rules:
+        - inbound: "wg_in"
+          match:
+            users: ["user_all"]
+          outbound: "pool_all_edge"
+        - inbound: "wg_in"
+          match:
+            users: ["user_eu"]
+          outbound: "pool_eu_edge"

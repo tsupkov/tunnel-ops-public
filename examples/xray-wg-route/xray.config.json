@@ -1,0 +1,162 @@
+{
+  "log": {
+    "loglevel": "info"
+  },
+  "inbounds": [
+    {
+      "tag": "wg_in",
+      "listen": "0.0.0.0",
+      "port": 51820,
+      "protocol": "wireguard",
+      "settings": {
+        "secretKey": "SERVER_PRIVATE_KEY_AAAAAAAAAAAAAAAAAAAAAAAAA",
+        "peers": [
+          {
+            "publicKey": "USER_ALL_PUBLIC_KEY_BBBBBBBBBBBBBBBBBBBBBB",
+            "allowedIPs": [
+              "10.77.0.2/32"
+            ]
+          },
+          {
+            "publicKey": "USER_EU_PUBLIC_KEY_DDDDDDDDDDDDDDDDDDDDDDDD",
+            "allowedIPs": [
+              "10.77.0.3/32"
+            ]
+          }
+        ],
+        "mtu": 1420
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "__upstream__up1__relay_user",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.31",
+            "port": 443,
+            "users": [
+              {
+                "id": "33333333-3333-3333-3333-333333333333",
+                "email": "relay_user@example.com",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "www.wikipedia.org",
+          "fingerprint": "chrome",
+          "password": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "shortId": "aabb0011"
+        }
+      }
+    },
+    {
+      "tag": "__upstream__up2__relay_user",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.32",
+            "port": 443,
+            "users": [
+              {
+                "id": "33333333-3333-3333-3333-333333333333",
+                "email": "relay_user@example.com",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "www.kernel.org",
+          "fingerprint": "chrome",
+          "password": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "shortId": "ccdd0022"
+        }
+      }
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "wg_in"
+        ],
+        "sourceIP": [
+          "10.77.0.2/32"
+        ],
+        "balancerTag": "pool_all"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "wg_in"
+        ],
+        "sourceIP": [
+          "10.77.0.3/32"
+        ],
+        "balancerTag": "pool_eu"
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "outboundTag": "block"
+      }
+    ],
+    "balancers": [
+      {
+        "tag": "pool_all",
+        "selector": [
+          "__upstream__up1__relay_user",
+          "__upstream__up2__relay_user"
+        ],
+        "fallbackTag": "block",
+        "strategy": {
+          "type": "leastPing"
+        }
+      },
+      {
+        "tag": "pool_eu",
+        "selector": [
+          "__upstream__up2__relay_user"
+        ],
+        "fallbackTag": "block",
+        "strategy": {
+          "type": "leastPing"
+        }
+      }
+    ]
+  },
+  "burstObservatory": {
+    "subjectSelector": [
+      "__upstream__up1__relay_user",
+      "__upstream__up2__relay_user"
+    ],
+    "pingConfig": {
+      "destination": "https://connectivitycheck.gstatic.com/generate_204",
+      "connectivity": "",
+      "interval": "15m",
+      "sampling": 4,
+      "timeout": "5s",
+      "httpMethod": "HEAD"
+    }
+  }
+}

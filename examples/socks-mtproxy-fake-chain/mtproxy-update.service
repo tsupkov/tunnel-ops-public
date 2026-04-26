@@ -1,0 +1,21 @@
+[Unit]
+Description=Update Telegram MTProxy proxy-multi.conf
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/MTProxy
+
+[Service]
+Type=oneshot
+User=mtproxy_user
+Group=mtproxy_user
+ExecStart=/bin/bash -lc '\
+  set -euo pipefail; \
+  tmp="$$(mktemp /opt/MTProxy/proxy-multi.conf.tmp.XXXXXX)"; \
+  trap '\''rm -f "$$tmp"'\'' EXIT; \
+  curl -fsSL https://core.telegram.org/getProxyConfig -o "$$tmp"; \
+  chmod 0644 "$$tmp"; \
+  mv -f "$$tmp" /opt/MTProxy/proxy-multi.conf'
+RemainAfterExit=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,38 @@
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "port": 10808,
+      "protocol": "socks",
+      "settings": {
+        "auth": "noauth",
+        "udp": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "wireguard",
+      "settings": {
+        "secretKey": "USER_ALL_PRIVATE_KEY_AAAAAAAAAAAAAAAAAAAAA",
+        "address": [
+          "10.77.0.2/32"
+        ],
+        "peers": [
+          {
+            "publicKey": "SERVER_PUBLIC_KEY_BBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            "endpoint": "203.0.113.30:51820"
+          }
+        ],
+        "mtu": 1420
+      }
+    },
+    {
+      "tag": "direct",
+      "protocol": "freedom"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+[Unit]
+Description=Telegram MTProxy
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/MTProxy/mtproto-proxy
+ConditionPathExists=/opt/MTProxy/proxy-secret
+ConditionPathExists=/opt/MTProxy/proxy-multi.conf
+ConditionPathExists=/etc/tunnel-ops/mtproxy.env
+
+[Service]
+Type=simple
+User=mtproxy_user
+Group=mtproxy_user
+EnvironmentFile=-/etc/tunnel-ops/mtproxy.env
+ExecStart=/bin/bash -lc '\
+  set -euo pipefail; \
+  cmd=( \
+    /opt/MTProxy/mtproto-proxy \
+    -u mtproxy_user \
+    -p 8888 \
+    -H "$${MTPROXY_INBOUND_PORT}" \
+    -S "$${MTPROXY_INBOUND_SECRET}" \
+    --aes-pwd /opt/MTProxy/proxy-secret /opt/MTProxy/proxy-multi.conf \
+    -M 1 \
+  ); \
+  if [[ "$${MTPROXY_INBOUND_MODE}" == "fake" ]]; then \
+    cmd+=(-D "$${MTPROXY_INBOUND_DOMAIN}"); \
+  fi; \
+  exec "$${cmd[@]}"'
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

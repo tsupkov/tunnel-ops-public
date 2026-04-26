@@ -1,0 +1,141 @@
+# Пример multi-inbound / multi-outbound конфигурации.
+#
+# Сервер `node` (router) принимает клиентов сразу в двух протоколах:
+#   - VLESS (router_vless, порт 443)
+#   - WireGuard (router_wg, порт 51820)
+#
+# Исходящий трафик распределяется тремя outbound'ами:
+#   - edge_pool: балансировка по пулу edge-серверов (leastPing)
+#   - next_de:   фиксированно через edge_de (отдельный node)
+#   - local:     прямой выход с самого router'а (без upstream)
+#
+# Правила (rules) демонстрируют типичный mix: специальный пользователь
+# идёт через next_de, остальные VLESS-юзеры — в edge_pool, WG — в edge_pool,
+# а трафик пользователя 'user_local' уходит напрямую.
+
+users:
+  user_all:
+    vless_email: "user_all@example.com"
+    vless_uuid: "11111111-1111-1111-1111-111111111111"
+    wg_ip: "10.77.0.2"
+    wg_private_key: "USER_ALL_PRIVATE_KEY_AAAAAAAAAAAAAAAAAAAAA"
+    wg_public_key: "USER_ALL_PUBLIC_KEY_BBBBBBBBBBBBBBBBBBBBBB"
+  user_eu:
+    vless_email: "user_eu@example.com"
+    vless_uuid: "22222222-2222-2222-2222-222222222222"
+  user_local:
+    vless_email: "user_local@example.com"
+    vless_uuid: "33333333-3333-3333-3333-333333333333"
+  user_inner:
+    vless_email: "user_inner@example.com"
+    vless_uuid: "44444444-4444-4444-4444-444444444444"
+
+sites:
+  fake_main: "www.cloudflare.com"
+  fake_de: "www.kernel.org"
+  fake_us: "www.wikipedia.org"
+
+pools:
+  pool_edge:
+    - edge_de
+    - edge_us
+
+servers:
+  node:
+    ip: "203.0.113.10"
+    xray:
+      inbounds:
+        router_vless:
+          listen_url: "0.0.0.0"
+          listen_port: 443
+          protocol: "vless"
+          vless_param:
+            mode: "raw-reality"
+            users: ["user_all", "user_eu", "user_local"]
+            reality:
+              private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              public_key: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+              short_id: "0000000000000000"
+              other_dest_name: "fake_main"
+              other_dest_port: 443
+        router_wg:
+          listen_url: "0.0.0.0"
+          listen_port: 51820
+          protocol: "wg"
+          wg_param:
+            private_key_server: "SERVER_PRIVATE_KEY_AAAAAAAAAAAAAAAAAAAAAAAAA"
+            public_key_server: "SERVER_PUBLIC_KEY_BBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            mtu: 1420
+            users: ["user_all"]
+      outbounds:
+        edge_pool:
+          mode: "pool"
+          user_vnext: "user_inner"
+          pool_vnext: "pool_edge"
+        next_de:
+          mode: "node"
+          node: "edge_de"
+          user_vnext: "user_inner"
+        local:
+          mode: "direct"
+      rules:
+        - inbound: "router_vless"
+          match:
+            users: ["user_local"]
+          outbound: "local"
+        - inbound: "router_vless"
+          match:
+            users: ["user_eu"]
+          outbound: "next_de"
+        - inbound: "router_vless"
+          outbound: "edge_pool"
+        - inbound: "router_wg"
+          outbound: "edge_pool"
+
+  edge_de:
+    ip: "203.0.113.20"
+    xray:
+      inbounds:
+        vless_in:
+          listen_url: "0.0.0.0"
+          listen_port: 443
+          protocol: "vless"
+          vless_param:
+            mode: "raw-reality"
+            users: ["user_inner"]
+            reality:
+              private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              public_key: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+              short_id: "1111111111111111"
+              other_dest_name: "fake_de"
+              other_dest_port: 443
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+        - inbound: "vless_in"
+          outbound: "direct_out"
+
+  edge_us:
+    ip: "203.0.113.21"
+    xray:
+      inbounds:
+        vless_in:
+          listen_url: "0.0.0.0"
+          listen_port: 443
+          protocol: "vless"
+          vless_param:
+            mode: "raw-reality"
+            users: ["user_inner"]
+            reality:
+              private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              public_key: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+              short_id: "2222222222222222"
+              other_dest_name: "fake_us"
+              other_dest_port: 443
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+        - inbound: "vless_in"
+          outbound: "direct_out"

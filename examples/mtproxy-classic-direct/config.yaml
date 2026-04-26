@@ -1,0 +1,12 @@
+defaults:
+  ip: "203.0.113.50"
+  mtproxy:
+    inbound:
+      mode: "classic"
+      secret: "00000000000000000000000000000000"
+      port: 443
+    outbound:
+      mode: "direct"
+
+servers:
+  node: {}

@@ -1,0 +1,40 @@
+defaults:
+  caddy:
+    site_root: "/var/www/example_sh_media"
+  xray:
+    inbounds:
+      vless_in:
+        listen_url: "0.0.0.0"
+        listen_port: 443
+        protocol: "vless"
+        vless_param:
+          mode: "xhttp-reality-caddy"
+          reality:
+            private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            public_key: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            short_id: "0000000000000000"
+            caddy_dest_addr: "127.0.0.1"
+            caddy_dest_port: 8443
+users:
+  user_demo:
+    vless_email: "user_demo@example.com"
+    vless_uuid: "11111111-1111-1111-1111-111111111111"
+sites:
+  caddy_host: "cdn.example.com"
+servers:
+  node:
+    ip: "203.0.113.10"
+    xray:
+      inbounds:
+        vless_in:
+          vless_param:
+            users:
+            - "user_demo"
+            reality:
+              caddy_dest_name: "caddy_host"
+      outbounds:
+        direct_out:
+          mode: "direct"
+      rules:
+      - inbound: "vless_in"
+        outbound: "direct_out"

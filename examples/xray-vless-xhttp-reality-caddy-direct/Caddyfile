@@ -1,0 +1,24 @@
+# Caddy template for cdn.example.com.
+# Redirects HTTP to HTTPS and serves fallback site on localhost.
+
+{
+    http_port 80
+    https_port 8443
+}
+
+http://cdn.example.com {
+    redir https://cdn.example.com{uri} 308
+}
+
+https://cdn.example.com:8443 {
+    bind 127.0.0.1
+
+    tls {
+        issuer acme {
+            disable_tlsalpn_challenge
+        }
+    }
+
+    root * /var/www/example_sh_media
+    file_server
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily MTProxy config updater timer
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+Unit=mtproxy-update.service
+
+[Install]
+WantedBy=timers.target
