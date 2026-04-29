@@ -19,7 +19,7 @@ Xray поддерживает три типа inbound-протокола: **VLES
    ```
 2. Выполните первичную инициализацию (в `/etc/tunnel-ops/config.yaml` будет скопирован шаблон из `config_example.yaml`):
    ```bash
-   cd tunnel-ops
+   cd tunnel-ops-public
    sudo ./tunnel-ops.sh init
    ```
 3. Сгенерируйте криптографические параметры и заполните конфиг своими данными (IP-адреса серверов, ключи, пользователи):
